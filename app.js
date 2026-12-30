@@ -126,8 +126,8 @@ const FAM_STATUS = {
   paused: { label: 'موقوف', cls: 'paused' }
 };
 const CREDIT_LINE = 'إعداد: محمد صبحى الفرماوي · قناة ولعلها المنجية';
-const CREDIT_PHONE = '01005199958';
-const CREDIT_PHONE_TEXT = '0100&nbsp;519&nbsp;9958';
+const CREDIT_PHONE = '01000519958';
+const CREDIT_PHONE_TEXT = '0100&nbsp;051&nbsp;9958';
 const APP_URL = 'https://nakhla-shebin.github.io/khair/';
 
 function phoneHTML(cls) {
