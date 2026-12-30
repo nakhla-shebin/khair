@@ -124,6 +124,7 @@ const FAM_STATUS = {
   review: { label: 'قيد الدراسة', cls: 'review' },
   paused: { label: 'موقوف', cls: 'paused' }
 };
+const CREDIT_LINE = 'إعداد: محمد صبحى الفرماوي · قناة ولعلها المنجية';
 const CATS = ['أرملة', 'يتيم', 'مريض', 'أسرة كبيرة', 'محتاج', 'طالب علم', 'أخرى'];
 const KINDS_OUT = ['زكاة', 'صدقة', 'مساعدة', 'كفالة', 'مشروع', 'أخرى'];
 const METHODS_IN = ['نقدي', 'تحويل بنكي', 'إنستاباي', 'فودافون كاش', 'أخرى'];
@@ -212,6 +213,14 @@ function viewHome() {
   html += '<div><small>إجمالي الصرف</small><b>' + num(t.exp) + '</b></div>';
   html += '</div></section>';
 
+  const daysSince = DB.lastBackup ? Math.floor((Date.now() - new Date(DB.lastBackup).getTime()) / 86400000) : 999;
+  if (daysSince >= 7 && (DB.families.length || DB.income.length || DB.expenses.length)) {
+    html += '<div class="remind"><span class="r-ico">' + ICO.shield + '</span><div style="flex:1">' +
+      '<b>' + (DB.lastBackup ? 'بقالك ' + daysSince + ' يوم من غير نسخة احتياطية' : 'لسه معملتش نسخة احتياطية') + '</b>' +
+      '<p>لو التليفون اتغير أو اتمسح، مش هترجع البيانات. خد نسخة دلوقتي وابعتا لنفسك على واتساب.</p>' +
+      '<button type="button" class="btn sm gold" data-act="backup">' + ICO.download + ' احفظ نسخة دلوقتي</button>' +
+      '</div></div>';
+  }
   html += '<div class="quick">';
   html += '<button data-act="add-income"><span class="q-ico q-in">' + ICO.in + '</span>دخل جديد</button>';
   html += '<button data-act="add-expense"><span class="q-ico q-out">' + ICO.out + '</span>صرف جديد</button>';
@@ -230,6 +239,7 @@ function viewHome() {
   } else {
     html += '<ul class="tx">' + moves.map(txRow).join('') + '</ul>';
   }
+  html += '<div class="credit">' + CREDIT_LINE + '</div>';
   html += '</div>';
   return html;
 }
@@ -467,6 +477,7 @@ function viewReports() {
     '<button class="btn ghost" style="flex:1" data-act="backup">' + ICO.download + ' نسخة احتياطية</button></div>';
   html += '<div class="fab-row"><button class="btn ghost block" data-act="export-csv">' + ICO.upload + ' تصدير جدول Excel</button></div>';
   html += '<p style="font-size:11.5px;color:var(--muted);text-align:center;margin-top:14px">البيانات محفوظة على جهازك فقط — اعمل نسخة احتياطية كل فترة.</p>';
+  html += '<div class="credit">' + CREDIT_LINE + '</div>';
   html += '</div>';
   return html;
 }
@@ -514,6 +525,7 @@ function printReport() {
   }
 
   h += '<div class="p-sign"><span>توقيع المسؤول: ..............................</span><span>التاريخ: ..............................</span></div>';
+  h += '<div class="p-credit">' + CREDIT_LINE + '</div>';
   $('#print-area').innerHTML = h;
   setTimeout(() => window.print(), 80);
 }
@@ -533,11 +545,28 @@ function download(name, text, mime) {
 }
 
 function backup() {
-  DB.lastBackup = new Date().toISOString();
-  storePut(DB);
-  const name = 'نسخة-احتياطية-' + todayISO() + '.json';
-  const ok = download(name, JSON.stringify(DB, null, 1));
-  if (ok) toast('تم تنزيل النسخة الاحتياطية');
+  const name = 'khair-backup-' + todayISO() + '.json';
+  const text = JSON.stringify(DB, null, 1);
+  const markDone = (how) => {
+    DB.lastBackup = new Date().toISOString();
+    storePut(DB);
+    const el = document.querySelector('.bk-last');
+    if (el) el.textContent = 'آخر نسخة احتياطية: ' + dateFmt.format(new Date());
+    render();
+    toast(how === 'share' ? 'اختار واتساب وابعت الملف لنفسك' : 'تم تنزيل الملف — احفظه في مكان آمن');
+  };
+  let file = null;
+  try { file = new File([text], name, { type: 'application/json' }); } catch (e) {}
+  if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'نسخة احتياطية — صندوق الخير' })
+      .then(() => markDone('share'))
+      .catch((err) => {
+        if (err && err.name === 'AbortError') { toast('اتلغت المشاركة — جرّب تاني'); return; }
+        download(name, text); markDone('download');
+      });
+  } else {
+    download(name, text); markDone('download');
+  }
 }
 
 function exportCSV() {
@@ -663,7 +692,15 @@ function familySheet(id) {
     '<button type="submit" class="btn">' + (f ? 'حفظ التعديلات' : 'حفظ الأسرة') + '</button></div>';
   h += '</form>';
   openSheet(h);
+  markSegs();
   renderThumbs();
+}
+
+function markSegs() {
+  document.querySelectorAll('.seg input[type=radio]').forEach((r) => {
+    const lab = r.closest('label');
+    if (lab) lab.classList.toggle('on', r.checked);
+  });
 }
 
 function segRadio(name, value, label, current) {
@@ -722,6 +759,7 @@ function incomeSheet(id) {
     '<button type="submit" class="btn">' + (x ? 'حفظ' : 'تسجيل الدخل') + '</button></div>';
   h += '</form>';
   openSheet(h);
+  markSegs();
   renderThumbs();
 }
 
@@ -755,6 +793,7 @@ function expenseSheet(id, presetFamilyId) {
     '<button type="submit" class="btn">' + (x ? 'حفظ' : 'تسجيل الصرف') + '</button></div>';
   h += '</form>';
   openSheet(h);
+  markSegs();
   renderThumbs();
 }
 
@@ -856,18 +895,24 @@ function settingsSheet() {
   const size = JSON.stringify(DB).length;
   const mb = (size / 1048576).toFixed(2);
   const photos = DB.families.reduce((s, f) => s + (f.files ? f.files.length : 0), 0);
+  const last = DB.lastBackup ? dateFmt.format(new Date(DB.lastBackup)) : 'لسه معملتش نسخة';
   let h = sheetHead('الإعدادات');
   h += '<div class="sheet-body">';
-  h += '<div class="field"><label>اسم الجمعية (يظهر في التقارير)</label>' +
+  h += '<div class="card bk-card">';
+  h += '<div class="bk-head">' + ICO.shield + '<b>النسخة الاحتياطية</b></div>';
+  h += '<p class="bk-text">الملف ده فيه كل حاجة: الأسر وأسماؤها وصورها، وكل الدخل والصرف. لو بعتّه لنفسك على واتساب، تبقى عندك نسخة محفوظة بره التليفون — ولو التليفون ضاع أو اتغير، ترجّع كل حاجة من الملف ده.</p>';
+  h += '<button type="button" class="btn gold block" data-act="backup">' + ICO.download + ' احفظ نسخة دلوقتي</button>';
+  h += '<p class="bk-hint">هيفتح المشاركة على طول — اختار واتساب وابعت الملف لنفسك.</p>';
+  h += '<button type="button" class="btn ghost block" data-act="restore" style="margin-top:10px">' + ICO.upload + ' استعادة من ملف</button>';
+  h += '<p class="bk-last">آخر نسخة احتياطية: ' + esc(last) + '</p>';
+  h += '</div>';
+  h += '<div class="field" style="margin-top:16px"><label>اسم الجمعية (يظهر في التقارير)</label>' +
     '<input class="input" id="org-input" value="' + esc(DB.org.name || '') + '" /></div>';
   h += '<button type="button" class="btn block" data-act="save-org">حفظ الاسم</button>';
-  h += '<div class="mini-head">النسخ الاحتياطي</div>';
-  h += '<div class="settings-list">' +
-    sbtn('backup', ICO.download, 'نسخة احتياطية كاملة', 'ملف واحد فيه كل البيانات والصور') +
-    sbtn('restore', ICO.upload, 'استعادة من نسخة احتياطية', 'يستبدل البيانات الحالية بالنسخة') +
-    sbtn('export-csv', ICO.chart, 'تصدير جدول Excel', 'كل الحركات في ملف CSV') +
-    '</div>';
-  h += '<input type="file" id="restore-input" accept="application/json,.json" hidden>';
+  h += '<div class="mini-head">مساعدة</div>';
+  h += '<div class="settings-list">' + sbtn('show-intro', ICO.box, 'شرح التطبيق من الأول', 'إزاي تسجّل أسرة، وتاخد نسخة احتياطية') + '</div>';
+  h += '<div class="mini-head">تصدير</div>';
+  h += '<div class="settings-list">' + sbtn('export-csv', ICO.chart, 'تصدير جدول Excel', 'كل الحركات في ملف CSV') + '</div>';
   h += '<div class="mini-head">المساحة المستخدمة</div>';
   h += '<div class="card"><div style="display:flex;justify-content:space-between;font-size:13px"><span>حجم البيانات</span><b>' + mb + ' ميجا</b></div>' +
     '<div class="meter"><i style="width:' + Math.min(100, Math.max(2, (size / 4194304) * 100)) + '%"></i></div>' +
@@ -876,8 +921,9 @@ function settingsSheet() {
   h += '<div class="card" style="font-size:12.5px;color:var(--ink-2);line-height:1.75">' +
     '<b style="display:flex;align-items:center;gap:6px;margin-bottom:6px">' + ICO.shield + ' بياناتك عندك</b>' +
     'كل ما تكتبه — أسماء الأسر، الصور، المبالغ — محفوظ على جهازك أنت بس. مفيش أي حاجة بتترفع على أي سيرفر، ومحدش يقدر يشوفها غيرك.' +
-    '<br><br>العيب الوحيد إن البيانات مربوطة بالمتصفح اللي فتحت منه التطبيق. لو مسحت بيانات المتصفح أو غيّرت التليفون، هتحتاج النسخة الاحتياطية.' +
-    '<br><b>اعمل نسخة احتياطية كل أسبوع</b> واحفظها في مكان آمن.</div>';
+    '<br><br>وعشان كده الملف اللي بتعمله نسخة احتياطية هو أمانك: خليه في مكان تاني غير التليفون.' +
+    '<br><br><span style="color:var(--muted)">' + CREDIT_LINE + '</span>' +
+    '</div>';
   h += '<div class="settings-list" style="margin-top:12px">' + sbtn('delete-all', ICO.trash, 'حذف كل البيانات', 'لا يمكن الرجوع بعدها', true) + '</div>';
   h += '</div>';
   openSheet(h);
@@ -886,6 +932,19 @@ function settingsSheet() {
 function sbtn(act, icon, title, sub, danger) {
   return '<button type="button" class="' + (danger ? 'danger' : '') + '" data-act="' + act + '">' +
     '<span class="s-ico">' + icon + '</span><span class="s-txt"><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></span></button>';
+}
+
+function pickRestoreFile() {
+  let inp = document.getElementById('restore-input');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.type = 'file';
+    inp.id = 'restore-input';
+    inp.accept = '.json,application/json';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+  }
+  inp.click();
 }
 
 /* ---------- تأكيد ---------- */
@@ -897,6 +956,41 @@ function confirmSheet(title, text, label, fn) {
     '<button type="button" class="btn danger" data-act="confirm-yes">' + esc(label) + '</button></div></div>');
 }
 
+
+/* ---------- شاشة الترحيب (أول فتح) ---------- */
+function showIntro(force) {
+  if (document.querySelector('.intro')) return;
+  const div = document.createElement('div');
+  div.className = 'intro';
+  div.innerHTML =
+    '<div class="intro-card">' +
+      '<div class="intro-mark">' + ICO.shield + '</div>' +
+      '<h1>صندوق الخير</h1>' +
+      '<p class="intro-sub">برنامج بسيط لإدارة جمعية خيرية — من غير ورق ولا حسابات معقدة.</p>' +
+      '<ul class="intro-list">' +
+        '<li><b>سجل الأسر</b><span>الاسم، عدد الأفراد، الحالة، والعنوان — ومعاها صور الأوراق.</span></li>' +
+        '<li><b>الدخل والصرف</b><span>كل مبلغ داخل وخارج، والرصيد بيتحسب لوحده على طول.</span></li>' +
+        '<li><b>تقارير</b><span>تقرير جاهز للطباعة في أي وقت، وتصدير جدول Excel.</span></li>' +
+      '</ul>' +
+      '<div class="intro-note"><b>' + ICO.shield + ' بياناتك على تليفونك</b>' +
+        '<p>مفيش أي حاجة بتترفع على النت. كل واحد بيفتح البرنامج بيلاقي نسخة فاضية على تليفونه، ومحدش بيشوف بيانات حد تاني.</p></div>' +
+      '<div class="intro-note gold"><b>⚠️ اعمل نسخة احتياطية</b>' +
+        '<p>من ⚙️ فوق ← «احفظ نسخة دلوقتي» وابعت الملف لنفسك على واتساب. لو التليفون اتغير، ترجّع كل حاجة من الملف.</p></div>' +
+      '<button type="button" class="btn block intro-start" data-act="intro-done">ابدأ الاستخدام</button>' +
+      '<p class="intro-foot">' + CREDIT_LINE + '</p>' +
+    '</div>';
+  document.body.appendChild(div);
+  document.body.classList.add('intro-open');
+}
+
+function hideIntro() {
+  const el = document.querySelector('.intro');
+  if (el) el.remove();
+  document.body.classList.remove('intro-open');
+  DB.introSeen = true;
+  storePut(DB);
+}
+
 /* ============================================================
    الأحداث
    ============================================================ */
@@ -906,6 +1000,8 @@ document.addEventListener('click', async (e) => {
   const act = el.dataset.act;
 
   if (act === 'close-sheet') { closeSheet(); return; }
+  if (act === 'intro-done') { hideIntro(); return; }
+  if (act === 'show-intro') { closeSheet(); setTimeout(() => showIntro(true), 220); return; }
   if (act === 'go') { go(el.dataset.tab); return; }
   if (act === 'open-settings') { settingsSheet(); return; }
   if (act === 'add-family') { familySheet(); return; }
@@ -921,7 +1017,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'print') { printReport(); return; }
   if (act === 'backup') { backup(); return; }
   if (act === 'export-csv') { exportCSV(); return; }
-  if (act === 'restore') { const i = $('#restore-input'); if (i) i.click(); return; }
+  if (act === 'restore') { pickRestoreFile(); return; }
   if (act === 'pick-camera') { const i = $('#file-camera'); if (i) i.click(); return; }
   if (act === 'pick-gallery') { const i = $('#file-gallery'); if (i) i.click(); return; }
   if (act === 'rm-file') { state.draftFiles.splice(Number(el.dataset.i), 1); renderThumbs(); return; }
@@ -974,6 +1070,13 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'fam-search') {
     state.q = e.target.value;
     refreshFamilyList();
+  }
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.type === 'radio' && e.target.name) {
+    const grp = document.querySelectorAll('.seg input[name="' + e.target.name + '"]');
+    grp.forEach((r) => { const lab = r.closest('label'); if (lab) lab.classList.toggle('on', r.checked); });
   }
 });
 
@@ -1060,6 +1163,7 @@ async function init() {
     } catch (e) {}
     render();
   }
+  if (!DB.introSeen && !DEMO) showIntro();
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     try { navigator.serviceWorker.register('sw.js'); } catch (e) {}
   }
