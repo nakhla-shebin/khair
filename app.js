@@ -27,6 +27,7 @@ const sum = (arr, f) => arr.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 
 /* ---------- أيقونات ---------- */
 const ICO = {
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
   in: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>',
   out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M4.8 20c.5-3.6 3.4-5.8 7.2-5.8s6.7 2.2 7.2 5.8"/></svg>',
@@ -125,6 +126,51 @@ const FAM_STATUS = {
   paused: { label: 'موقوف', cls: 'paused' }
 };
 const CREDIT_LINE = 'إعداد: محمد صبحى الفرماوي · قناة ولعلها المنجية';
+const CREDIT_PHONE = '01005199958';
+const CREDIT_PHONE_TEXT = '0100&nbsp;519&nbsp;9958';
+const APP_URL = 'https://nakhla-shebin.github.io/khair/';
+
+function phoneHTML(cls) {
+  return '<a class="' + (cls || 'credit-phone') + '" href="tel:' + CREDIT_PHONE + '" dir="ltr">' + CREDIT_PHONE_TEXT + '</a>';
+}
+
+function creditHTML() {
+  return '<div class="credit">' + CREDIT_LINE + phoneHTML() +
+    '<button type="button" class="share-link" data-act="share-app">شارك البرنامج</button></div>';
+}
+
+function appUrl() {
+  if (location.protocol === 'http:' || location.protocol === 'https:') return location.origin + location.pathname;
+  return APP_URL;
+}
+
+function copyText(text) {
+  const done = () => toast('تم نسخ لينك البرنامج');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+
+function fallbackCopy(text, done) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy'); ta.remove();
+    if (ok) done(); else toast(text);
+  } catch (e) { toast(text); }
+}
+
+async function shareApp() {
+  const url = appUrl();
+  const text = 'برنامج لإدارة الجمعية الخيرية — الأسر والدخل والصرف والرصيد، والبيانات كلها على جهازك.';
+  if (navigator.share) {
+    try { await navigator.share({ title: 'صندوق الخير', text, url }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  copyText(url);
+}
 const CATS = ['أرملة', 'يتيم', 'مريض', 'أسرة كبيرة', 'محتاج', 'طالب علم', 'أخرى'];
 const KINDS_OUT = ['زكاة', 'صدقة', 'مساعدة', 'كفالة', 'مشروع', 'أخرى'];
 const METHODS_IN = ['نقدي', 'تحويل بنكي', 'إنستاباي', 'فودافون كاش', 'أخرى'];
@@ -239,7 +285,7 @@ function viewHome() {
   } else {
     html += '<ul class="tx">' + moves.map(txRow).join('') + '</ul>';
   }
-  html += '<div class="credit">' + CREDIT_LINE + '</div>';
+  html += creditHTML();
   html += '</div>';
   return html;
 }
@@ -477,7 +523,7 @@ function viewReports() {
     '<button class="btn ghost" style="flex:1" data-act="backup">' + ICO.download + ' نسخة احتياطية</button></div>';
   html += '<div class="fab-row"><button class="btn ghost block" data-act="export-csv">' + ICO.upload + ' تصدير جدول Excel</button></div>';
   html += '<p style="font-size:11.5px;color:var(--muted);text-align:center;margin-top:14px">البيانات محفوظة على جهازك فقط — اعمل نسخة احتياطية كل فترة.</p>';
-  html += '<div class="credit">' + CREDIT_LINE + '</div>';
+  html += creditHTML();
   html += '</div>';
   return html;
 }
@@ -525,7 +571,7 @@ function printReport() {
   }
 
   h += '<div class="p-sign"><span>توقيع المسؤول: ..............................</span><span>التاريخ: ..............................</span></div>';
-  h += '<div class="p-credit">' + CREDIT_LINE + '</div>';
+  h += '<div class="p-credit">' + CREDIT_LINE + '<br>' + phoneHTML('p-phone') + '</div>';
   $('#print-area').innerHTML = h;
   setTimeout(() => window.print(), 80);
 }
@@ -898,6 +944,8 @@ function settingsSheet() {
   const last = DB.lastBackup ? dateFmt.format(new Date(DB.lastBackup)) : 'لسه معملتش نسخة';
   let h = sheetHead('الإعدادات');
   h += '<div class="sheet-body">';
+  h += '<div class="settings-list" style="margin-bottom:14px">' +
+    sbtn('share-app', ICO.share, 'شارك البرنامج', 'ابعت لينك البرنامج لأي حد يحب يستخدمه') + '</div>';
   h += '<div class="card bk-card">';
   h += '<div class="bk-head">' + ICO.shield + '<b>النسخة الاحتياطية</b></div>';
   h += '<p class="bk-text">الملف ده فيه كل حاجة: الأسر وأسماؤها وصورها، وكل الدخل والصرف. لو بعتّه لنفسك على واتساب، تبقى عندك نسخة محفوظة بره التليفون — ولو التليفون ضاع أو اتغير، ترجّع كل حاجة من الملف ده.</p>';
@@ -922,7 +970,7 @@ function settingsSheet() {
     '<b style="display:flex;align-items:center;gap:6px;margin-bottom:6px">' + ICO.shield + ' بياناتك عندك</b>' +
     'كل ما تكتبه — أسماء الأسر، الصور، المبالغ — محفوظ على جهازك أنت بس. مفيش أي حاجة بتترفع على أي سيرفر، ومحدش يقدر يشوفها غيرك.' +
     '<br><br>وعشان كده الملف اللي بتعمله نسخة احتياطية هو أمانك: خليه في مكان تاني غير التليفون.' +
-    '<br><br><span style="color:var(--muted)">' + CREDIT_LINE + '</span>' +
+    '<br><br><span style="color:var(--muted)">' + CREDIT_LINE + '<br>' + phoneHTML('credit-phone plain') + '</span>' +
     '</div>';
   h += '<div class="settings-list" style="margin-top:12px">' + sbtn('delete-all', ICO.trash, 'حذف كل البيانات', 'لا يمكن الرجوع بعدها', true) + '</div>';
   h += '</div>';
@@ -1004,6 +1052,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'show-intro') { closeSheet(); setTimeout(() => showIntro(true), 220); return; }
   if (act === 'go') { go(el.dataset.tab); return; }
   if (act === 'open-settings') { settingsSheet(); return; }
+  if (act === 'share-app') { shareApp(); return; }
   if (act === 'add-family') { familySheet(); return; }
   if (act === 'add-income') { incomeSheet(); return; }
   if (act === 'add-expense') { expenseSheet(); return; }
